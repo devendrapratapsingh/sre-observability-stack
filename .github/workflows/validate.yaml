@@ -1,0 +1,84 @@
+name: Prometheus Rules Validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'prometheus/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'prometheus/**'
+
+jobs:
+  lint-rules:
+    name: Lint Prometheus Rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install promtool
+        run: |
+          PROM_VERSION="2.48.0"
+          wget https://github.com/prometheus/prometheus/releases/download/v${PROM_VERSION}/prometheus-${PROM_VERSION}.linux-amd64.tar.gz
+          tar xvfz prometheus-${PROM_VERSION}.linux-amd64.tar.gz
+          sudo mv prometheus-${PROM_VERSION}.linux-amd64/promtool /usr/local/bin/
+
+      - name: Validate rules syntax
+        run: |
+          for file in prometheus/rules/*.yaml; do
+            echo "Checking $file"
+            promtool check rules "$file"
+          done
+
+      - name: Run unit tests
+        run: |
+          if [[ -d "prometheus/tests" ]]; then
+            for test in prometheus/tests/*.yaml; do
+              echo "Running test $test"
+              promtool test rules "$test"
+            done
+          fi
+
+  validate-dashboards:
+    name: Validate Grafana Dashboards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate JSON syntax
+        run: |
+          for file in grafana/dashboards/*.json; do
+            echo "Validating $file"
+            python3 -m json.tool "$file" > /dev/null
+          done
+
+  validate-alertmanager:
+    name: Validate AlertManager Config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install amtool
+        run: |
+          AM_VERSION="0.26.0"
+          wget https://github.com/prometheus/alertmanager/releases/download/v${AM_VERSION}/alertmanager-${AM_VERSION}.linux-amd64.tar.gz
+          tar xvfz alertmanager-${AM_VERSION}.linux-amd64.tar.gz
+          sudo mv alertmanager-${AM_VERSION}.linux-amd64/amtool /usr/local/bin/
+
+      - name: Validate config
+        run: |
+          amtool check-config alertmanager/alertmanager.yml
+
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for secrets
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          extra_args: --only-verified
+

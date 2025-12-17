@@ -1,0 +1,337 @@
+# SLO Recording Rules
+# These rules calculate SLIs and error budgets for all services
+
+groups:
+  # ============================================================================
+  # PAYMENT API SLOs
+  # ============================================================================
+  - name: slo.payment-api
+    interval: 30s
+    rules:
+      # -------------------------------------------------------------------------
+      # Availability SLI: Successful requests / Total requests
+      # -------------------------------------------------------------------------
+      - record: slo:sli_ratio:payment_api_availability
+        expr: |
+          (
+            sum(rate(http_requests_total{service="payment-api", code=~"2.."}[5m]))
+            /
+            sum(rate(http_requests_total{service="payment-api"}[5m]))
+          ) OR on() vector(1)
+        labels:
+          slo: payment-api-availability
+          slo_type: availability
+          team: payments
+
+      # Error ratio (1 - availability)
+      - record: slo:error_ratio:payment_api_availability
+        expr: 1 - slo:sli_ratio:payment_api_availability
+        labels:
+          slo: payment-api-availability
+
+      # -------------------------------------------------------------------------
+      # Error Budget Calculations (SLO Target: 99.9%)
+      # -------------------------------------------------------------------------
+
+      # Error budget consumed over 30 days
+      - record: slo:error_budget_consumed:payment_api_availability
+        expr: |
+          (
+            1 - avg_over_time(slo:sli_ratio:payment_api_availability[30d])
+          ) / (1 - 0.999)
+        labels:
+          slo: payment-api-availability
+          target: "0.999"
+
+      # Error budget remaining (percentage)
+      - record: slo:error_budget_remaining:payment_api_availability
+        expr: |
+          clamp_min(
+            1 - slo:error_budget_consumed:payment_api_availability,
+            0
+          )
+        labels:
+          slo: payment-api-availability
+
+      # -------------------------------------------------------------------------
+      # Burn Rate Calculations
+      # -------------------------------------------------------------------------
+
+      # 5-minute burn rate
+      - record: slo:burn_rate:payment_api_availability:5m
+        expr: |
+          (1 - slo:sli_ratio:payment_api_availability) / (1 - 0.999)
+        labels:
+          slo: payment-api-availability
+          window: 5m
+
+      # 1-hour burn rate
+      - record: slo:burn_rate:payment_api_availability:1h
+        expr: |
+          (
+            1 - avg_over_time(slo:sli_ratio:payment_api_availability[1h])
+          ) / (1 - 0.999)
+        labels:
+          slo: payment-api-availability
+          window: 1h
+
+      # 6-hour burn rate
+      - record: slo:burn_rate:payment_api_availability:6h
+        expr: |
+          (
+            1 - avg_over_time(slo:sli_ratio:payment_api_availability[6h])
+          ) / (1 - 0.999)
+        labels:
+          slo: payment-api-availability
+          window: 6h
+
+      # 24-hour burn rate
+      - record: slo:burn_rate:payment_api_availability:24h
+        expr: |
+          (
+            1 - avg_over_time(slo:sli_ratio:payment_api_availability[24h])
+          ) / (1 - 0.999)
+        labels:
+          slo: payment-api-availability
+          window: 24h
+
+      # 3-day burn rate
+      - record: slo:burn_rate:payment_api_availability:3d
+        expr: |
+          (
+            1 - avg_over_time(slo:sli_ratio:payment_api_availability[3d])
+          ) / (1 - 0.999)
+        labels:
+          slo: payment-api-availability
+          window: 3d
+
+  # ============================================================================
+  # API GATEWAY SLOs
+  # ============================================================================
+  - name: slo.api-gateway
+    interval: 30s
+    rules:
+      # -------------------------------------------------------------------------
+      # Availability SLI
+      # -------------------------------------------------------------------------
+      - record: slo:sli_ratio:api_gateway_availability
+        expr: |
+          (
+            sum(rate(http_requests_total{service="api-gateway", code!~"5.."}[5m]))
+            /
+            sum(rate(http_requests_total{service="api-gateway"}[5m]))
+          ) OR on() vector(1)
+        labels:
+          slo: api-gateway-availability
+          slo_type: availability
+          team: platform
+
+      # -------------------------------------------------------------------------
+      # Latency SLI: Requests under 200ms / Total requests
+      # -------------------------------------------------------------------------
+      - record: slo:sli_ratio:api_gateway_latency
+        expr: |
+          (
+            sum(rate(http_request_duration_seconds_bucket{
+              service="api-gateway",
+              le="0.2"
+            }[5m]))
+            /
+            sum(rate(http_request_duration_seconds_count{
+              service="api-gateway"
+            }[5m]))
+          ) OR on() vector(1)
+        labels:
+          slo: api-gateway-latency
+          slo_type: latency
+          team: platform
+          threshold: 200ms
+
+      # -------------------------------------------------------------------------
+      # Error Budget (Availability - Target: 99.95%)
+      # -------------------------------------------------------------------------
+      - record: slo:error_budget_remaining:api_gateway_availability
+        expr: |
+          clamp_min(
+            1 - (
+              (1 - avg_over_time(slo:sli_ratio:api_gateway_availability[30d]))
+              / (1 - 0.9995)
+            ),
+            0
+          )
+        labels:
+          slo: api-gateway-availability
+          target: "0.9995"
+
+      # -------------------------------------------------------------------------
+      # Error Budget (Latency - Target: 99%)
+      # -------------------------------------------------------------------------
+      - record: slo:error_budget_remaining:api_gateway_latency
+        expr: |
+          clamp_min(
+            1 - (
+              (1 - avg_over_time(slo:sli_ratio:api_gateway_latency[30d]))
+              / (1 - 0.99)
+            ),
+            0
+          )
+        labels:
+          slo: api-gateway-latency
+          target: "0.99"
+
+      # -------------------------------------------------------------------------
+      # Burn Rates
+      # -------------------------------------------------------------------------
+      - record: slo:burn_rate:api_gateway_availability:1h
+        expr: |
+          (1 - avg_over_time(slo:sli_ratio:api_gateway_availability[1h])) / (1 - 0.9995)
+        labels:
+          slo: api-gateway-availability
+          window: 1h
+
+      - record: slo:burn_rate:api_gateway_latency:1h
+        expr: |
+          (1 - avg_over_time(slo:sli_ratio:api_gateway_latency[1h])) / (1 - 0.99)
+        labels:
+          slo: api-gateway-latency
+          window: 1h
+
+  # ============================================================================
+  # ORDERS API SLOs
+  # ============================================================================
+  - name: slo.orders-api
+    interval: 30s
+    rules:
+      # Availability SLI
+      - record: slo:sli_ratio:orders_api_availability
+        expr: |
+          (
+            sum(rate(http_requests_total{service="orders-api", code=~"2.."}[5m]))
+            /
+            sum(rate(http_requests_total{service="orders-api"}[5m]))
+          ) OR on() vector(1)
+        labels:
+          slo: orders-api-availability
+          slo_type: availability
+          team: orders
+
+      # Error budget remaining (Target: 99.9%)
+      - record: slo:error_budget_remaining:orders_api_availability
+        expr: |
+          clamp_min(
+            1 - (
+              (1 - avg_over_time(slo:sli_ratio:orders_api_availability[30d]))
+              / (1 - 0.999)
+            ),
+            0
+          )
+        labels:
+          slo: orders-api-availability
+          target: "0.999"
+
+      # Burn rates
+      - record: slo:burn_rate:orders_api_availability:1h
+        expr: |
+          (1 - avg_over_time(slo:sli_ratio:orders_api_availability[1h])) / (1 - 0.999)
+        labels:
+          slo: orders-api-availability
+          window: 1h
+
+      - record: slo:burn_rate:orders_api_availability:6h
+        expr: |
+          (1 - avg_over_time(slo:sli_ratio:orders_api_availability[6h])) / (1 - 0.999)
+        labels:
+          slo: orders-api-availability
+          window: 6h
+
+  # ============================================================================
+  # SEARCH API SLOs
+  # ============================================================================
+  - name: slo.search-api
+    interval: 30s
+    rules:
+      # Availability SLI
+      - record: slo:sli_ratio:search_api_availability
+        expr: |
+          (
+            sum(rate(http_requests_total{service="search-api", code!~"5.."}[5m]))
+            /
+            sum(rate(http_requests_total{service="search-api"}[5m]))
+          ) OR on() vector(1)
+        labels:
+          slo: search-api-availability
+          slo_type: availability
+          team: search
+
+      # Latency SLI (Target: <100ms for 99% of requests)
+      - record: slo:sli_ratio:search_api_latency
+        expr: |
+          (
+            sum(rate(http_request_duration_seconds_bucket{
+              service="search-api",
+              le="0.1"
+            }[5m]))
+            /
+            sum(rate(http_request_duration_seconds_count{
+              service="search-api"
+            }[5m]))
+          ) OR on() vector(1)
+        labels:
+          slo: search-api-latency
+          slo_type: latency
+          team: search
+          threshold: 100ms
+
+      # Error budget (Latency - Target: 99%)
+      - record: slo:error_budget_remaining:search_api_latency
+        expr: |
+          clamp_min(
+            1 - (
+              (1 - avg_over_time(slo:sli_ratio:search_api_latency[30d]))
+              / (1 - 0.99)
+            ),
+            0
+          )
+        labels:
+          slo: search-api-latency
+          target: "0.99"
+
+  # ============================================================================
+  # AGGREGATE SLO METRICS
+  # ============================================================================
+  - name: slo.aggregates
+    interval: 60s
+    rules:
+      # Count of SLOs by status
+      - record: slo:count:by_status
+        expr: |
+          count(slo:error_budget_remaining:payment_api_availability >= 0.5) 
+          + count(slo:error_budget_remaining:api_gateway_availability >= 0.5)
+          + count(slo:error_budget_remaining:orders_api_availability >= 0.5)
+        labels:
+          status: healthy
+
+      - record: slo:count:by_status
+        expr: |
+          count(slo:error_budget_remaining:payment_api_availability < 0.5 and slo:error_budget_remaining:payment_api_availability >= 0.25)
+          + count(slo:error_budget_remaining:api_gateway_availability < 0.5 and slo:error_budget_remaining:api_gateway_availability >= 0.25)
+        labels:
+          status: at_risk
+
+      - record: slo:count:by_status
+        expr: |
+          count(slo:error_budget_remaining:payment_api_availability < 0.25)
+          + count(slo:error_budget_remaining:api_gateway_availability < 0.25)
+        labels:
+          status: critical
+
+      # Overall platform reliability score
+      - record: slo:platform_reliability_score
+        expr: |
+          avg(
+            slo:sli_ratio:payment_api_availability,
+            slo:sli_ratio:api_gateway_availability,
+            slo:sli_ratio:orders_api_availability,
+            slo:sli_ratio:search_api_availability
+          )
+

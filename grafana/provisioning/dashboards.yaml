@@ -1,0 +1,50 @@
+# Grafana Dashboard Provisioning
+# Auto-loads dashboards from ConfigMaps
+
+apiVersion: 1
+
+providers:
+  - name: 'platform-dashboards'
+    orgId: 1
+    folder: 'Platform'
+    folderUid: 'platform'
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards/platform
+
+  - name: 'slo-dashboards'
+    orgId: 1
+    folder: 'SLO'
+    folderUid: 'slo'
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards/slo
+
+  - name: 'application-dashboards'
+    orgId: 1
+    folder: 'Applications'
+    folderUid: 'applications'
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards/applications
+
+  - name: 'infrastructure-dashboards'
+    orgId: 1
+    folder: 'Infrastructure'
+    folderUid: 'infrastructure'
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards/infrastructure
+
